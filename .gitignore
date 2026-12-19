@@ -1,0 +1,6 @@
+.venv/
+datos/
+salidas/
+__pycache__/
+.pytest_cache/
+*.parquet
