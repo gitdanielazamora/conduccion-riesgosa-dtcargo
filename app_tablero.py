@@ -350,6 +350,8 @@ with tab4:
         if (base / nombre).exists():
             with st.expander(titulo):
                 df = pd.read_csv(base / nombre)
+                if "axle_class" in df:
+                    df["axle_class"] = df["axle_class"].astype(str)   # texto: admite la fila "9 y 97 (agrupadas)"
                 if "axle_class" in df and "camiones" in df and (df.camiones < config.MIN_CAMIONES_GRUPO).any():
                     # Las clases con menos de 3 camiones se muestran agrupadas
                     peq = df[df.camiones < config.MIN_CAMIONES_GRUPO]
