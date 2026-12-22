@@ -58,9 +58,20 @@ st.markdown("""
 </style>""", unsafe_allow_html=True)
 
 
+def carpeta_resultados(modo):
+    """salidas/tablas/<modo> si se ejecutó el procesamiento; si no, resultados/<modo> del repositorio."""
+    local = config.SALIDAS / "tablas" / modo
+    return local if (local / "tasas_por_grupo.csv").exists() else config.BASE / "resultados" / modo
+
+
+def carpeta_inventario():
+    local = config.SALIDAS / "tablas"
+    return local if (local / "cobertura_flota.csv").exists() else config.BASE / "resultados" / "inventario"
+
+
 @st.cache_data
 def cargar(modo):
-    base = config.SALIDAS / "tablas" / modo
+    base = carpeta_resultados(modo)
     return (pd.read_csv(base / "tasas_por_grupo.csv"), pd.read_csv(base / "prioridades.csv"),
             pd.read_csv(base / "sensibilidad.csv"))
 
@@ -151,7 +162,7 @@ def mostrar(graf):
                     width="stretch")
 
 
-modos = [m for m in ("censo", "piloto") if (config.SALIDAS / "tablas" / m / "tasas_por_grupo.csv").exists()]
+modos = [m for m in ("censo", "piloto") if (carpeta_resultados(m) / "tasas_por_grupo.csv").exists()]
 if not modos:
     st.error("No hay resultados. Ejecute primero los pasos 1 a 4 (ver README).")
     st.stop()
@@ -179,8 +190,10 @@ km, ev = sel.km.sum(), sel.eventos.sum()
 c1, c2, c3, c4, c5 = st.columns(5)
 kpi(c1, "Kilómetros válidos", es(km), f"{es(sel.horas.sum())} horas de conducción")
 kpi(c2, "Episodios", es(ev), NOMBRE_TIPO[tipo].lower())
-sub_tasa = (f"{es(100 * sel.duracion_eventos_s.sum() / (3600 * sel.horas.sum()), 1)} % del tiempo > 80 km/h"
-            if tipo == "velocidad" and sel.horas.sum() else "todas las flotas juntas")
+# El tiempo sobre 80 km/h se mide sin unir episodios: la unión sumaría las pausas breves entre ellos
+su = tasas[(tasas.variable == var) & (tasas.tipo == "velocidad") & (tasas.escenario == "sin_union")]
+sub_tasa = (f"{es(100 * su.duracion_eventos_s.sum() / (3600 * su.horas.sum()), 1)} % del tiempo > 80 km/h"
+            if tipo == "velocidad" and len(su) and su.horas.sum() else "todas las flotas juntas")
 kpi(c3, "Tasa conjunta", es(1000 * ev / km, 1) if km else "—", sub_tasa)
 kpi(c4, f"Corte P{pct}", es(corte, 1) if pd.notna(corte) else "sin corte", "episodios por 1.000 km")
 chips = "".join(f'<span class="chip">{etiqueta(var, g)}</span>'
@@ -224,7 +237,7 @@ with tab1:
         "Mediana por camión": [es(v, 2) if not pr else "" for v, pr in zip(sel.mediana_tasa_camion, sel.protegido)],
         "RIC por camión": [f"{es(a, 2)}–{es(b, 2)}" if not pr else "" for a, b, pr in
                            zip(sel.q1_tasa_camion, sel.q3_tasa_camion, sel.protegido)],
-        "% del tiempo en evento": [es(v, 1) if not pr else "" for v, pr in zip(sel.pct_tiempo_en_evento, sel.protegido)],
+        "% del tiempo en episodios": [es(v, 1) if not pr else "" for v, pr in zip(sel.pct_tiempo_en_evento, sel.protegido)],
         "Prioridad": ["Revisar" if e == "Priorizado" else "" for e in sel.Estado],
         "Nota": ["Desglose protegido (menos de 3 camiones)" if pr else
                  ("Exposición insuficiente" if not e else "") for pr, e in zip(sel.protegido, sel.elegible_prioridad)],
@@ -240,13 +253,18 @@ with tab1:
 
 with tab2:
     st.markdown(f"Los tres tipos de evento por {NOMBRE_VAR[var].lower()}, con la regla principal y el corte P{pct}. "
-                "Cada gráfico tiene su propia escala.")
+                "Cada gráfico tiene su propia escala. El tiempo sobre 80 km/h se mide sin unir episodios.")
     paneles = [(t, "tasa_1000km", "Episodios por 1.000 km", NOMBRE_TIPO[t]) for t in NOMBRE_TIPO]
     paneles.append(("velocidad", "pct_tiempo_en_evento", "% del tiempo", "Tiempo sobre 80 km/h (%)"))
     for fila in (paneles[:2], paneles[2:]):
         cols = st.columns(2)
         for col, (t, medida, titulo_y, titulo) in zip(cols, fila):
-            d, ct, _ = datos_grupo(var, t, "principal", pct)
+            if medida == "pct_tiempo_en_evento" and ((tasas.escenario == "sin_union") & (tasas.tipo == t)).any():
+                d, _, _ = datos_grupo(var, t, "sin_union", pct)   # tiempo sobre 80 km/h sin unir episodios
+                _, ct, prios_p = datos_grupo(var, t, "principal", pct)
+                d["Estado"] = ["Priorizado" if str(g) in prios_p else "No priorizado" for g in d.grupo.astype(str)]
+            else:
+                d, ct, _ = datos_grupo(var, t, "principal", pct)
             d = d[~d.protegido]
             with col:
                 titulo_corte(titulo, ct if medida == "tasa_1000km" else float("nan"), pct)
@@ -290,7 +308,7 @@ with tab3:
                    "esa prioridad depende de la decisión metodológica.")
 
 with tab4:
-    base = config.SALIDAS / "tablas"
+    base = carpeta_inventario()
     izq, der = st.columns(2)
     if (base / "cobertura_flota.csv").exists():
         cf = pd.read_csv(base / "cobertura_flota.csv")
@@ -332,6 +350,16 @@ with tab4:
         if (base / nombre).exists():
             with st.expander(titulo):
                 df = pd.read_csv(base / nombre)
+                if "axle_class" in df and "camiones" in df and (df.camiones < config.MIN_CAMIONES_GRUPO).any():
+                    # Las clases con menos de 3 camiones se muestran agrupadas
+                    peq = df[df.camiones < config.MIN_CAMIONES_GRUPO]
+                    fila = {c: peq[c].sum() for c in ("camiones", "recorridos_total", "km_total", "recorridos_elegibles",
+                                                     "camiones_elegibles", "km_elegibles") if c in df}
+                    fila["axle_class"] = " y ".join(str(x) for x in peq.axle_class) + " (agrupadas)"
+                    if "pct_km_elegible" in df:
+                        fila["pct_km_elegible"] = 100 * fila["km_elegibles"] / fila["km_total"]
+                    df = pd.concat([df[df.camiones >= config.MIN_CAMIONES_GRUPO], pd.DataFrame([fila])], ignore_index=True)
+                    df = df.drop(columns=[c for c in ("desde", "hasta", "perdida_senal_media") if c in df])
                 if "etapa" in df:
                     df["etapa"] = df["etapa"].map(ETAPAS).fillna(df["etapa"])
                 if "perdida_senal_media" in df:

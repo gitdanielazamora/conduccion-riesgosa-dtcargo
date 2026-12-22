@@ -44,20 +44,20 @@ Módulos de apoyo: `config.py` (umbrales y parámetros), `fuente.py` (lectura de
 | Prueba sin descargar | `python crear_datos_demo.py`, luego `set DTCARGO_FUENTE=datos\demo` y los scripts 01 a 05. Los datos demo son sintéticos. |
 | Piloto | `ejecutar_piloto.bat` (incluye la descarga, que se reanuda si se corta) |
 | Censo | `ejecutar_censo.bat` (se puede reanudar) |
-| Tablero | `abrir_tablero.bat`, en http://localhost:8501 |
+| Tablero | `abrir_tablero.bat`, en http://localhost:8501. Si no se ha ejecutado el procesamiento, el tablero usa las tablas publicadas en `resultados/`. |
 
 Los datos (`datos/`) y las salidas completas (`salidas/`) no se incluyen en el repositorio.
 
 ## Resultados del censo
 
-La carpeta `resultados/` contiene las tablas agregadas del censo: 19.095 recorridos elegibles de 53 camiones en 4 flotas, 1.237.165 km válidos. Las filas de grupos con menos de 3 camiones se omiten.
+La carpeta `resultados/` contiene las tablas agregadas del censo: 19.095 recorridos elegibles de 53 camiones en 4 flotas, 1.237.165 km válidos. Las filas de grupos con menos de 3 camiones se omiten, las clases de ejes 9 y 97 se presentan agrupadas y las fechas se publican sin hora. El % del tiempo sobre 80 km/h se mide sin unir episodios (escenario `sin_union`), porque la unión sumaría las pausas breves entre ellos.
 
 | Flota | Km válidos | Frenadas / 1.000 km | Aceleraciones / 1.000 km | Excesos > 80 km/h / 1.000 km | % del tiempo > 80 km/h |
 |---|---|---|---|---|---|
-| 1 | 359.088 | 47,1 | 6,5 | 119,9 | 30,1 % |
-| 2 | 134.391 | 39,1 | 5,9 | 117,7 | 31,4 % |
-| 3 | 167.187 | 50,1 | 8,6 | 46,2 | 6,5 % |
-| 4 | 576.500 | 9,7 | 1,9 | 150,1 | 54,7 % |
+| 1 | 359.088 | 47,1 | 6,5 | 119,9 | 29,8 % |
+| 2 | 134.391 | 39,1 | 5,9 | 117,7 | 31,0 % |
+| 3 | 167.187 | 50,1 | 8,6 | 46,2 | 6,4 % |
+| 4 | 576.500 | 9,7 | 1,9 | 150,1 | 54,1 % |
 
 ## Fuente de los datos y licencias
 
